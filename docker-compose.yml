@@ -1,0 +1,29 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: absensi_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: absensi_db
+    ports:
+      - "59000:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:latest
+    container_name: absensi_seaweedfs
+    restart: unless-stopped
+    command: "mini -dir=/data -s3 -s3.port=8333"
+    ports:
+      - "8333:8333" # S3 API endpoint for NestJS (@aws-sdk/client-s3)
+      - "8888:8888" # Filer Web UI (browse uploaded WFH photos at http://localhost:8888)
+      - "9333:9333" # Master Web UI
+    volumes:
+      - seaweedfs_data:/data
+
+volumes:
+  postgres_data:
+  seaweedfs_data:
