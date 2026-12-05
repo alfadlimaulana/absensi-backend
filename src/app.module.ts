@@ -7,6 +7,8 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { EmployeesModule } from './employees/employees.module';
 import { AttendancesModule } from './attendances/attendances.module';
+import { DepartmentsModule } from './departments/departments.module';
+import { RolesModule } from './roles/roles.module';
 
 @Module({
   imports: [
@@ -15,6 +17,8 @@ import { AttendancesModule } from './attendances/attendances.module';
     AuthModule,
     EmployeesModule,
     AttendancesModule,
+    DepartmentsModule,
+    RolesModule,
   ],
   controllers: [],
   providers: [
