@@ -223,13 +223,22 @@ export class AttendancesService implements OnModuleInit {
   async findAll(query: QueryAttendancesDto) {
     const page = query.page ?? 1;
     const pageSize = query.page_size ?? 20;
+    const search = query.search?.trim();
 
     const where: Prisma.AttendanceWhereInput = {
-      ...(query.employee_id !== undefined && {
-        employeeId: query.employee_id,
-      }),
-      ...(query.department_id !== undefined && {
-        employee: { departmentId: query.department_id },
+      ...((search || query.department_id !== undefined) && {
+        employee: {
+          ...(query.department_id !== undefined && {
+            departmentId: query.department_id,
+          }),
+          ...(search && {
+            OR: [
+              { employeeNumber: { contains: search, mode: 'insensitive' } },
+              { fullName: { contains: search, mode: 'insensitive' } },
+              { email: { contains: search, mode: 'insensitive' } },
+            ],
+          }),
+        },
       }),
       ...((query.from_date !== undefined || query.to_date !== undefined) && {
         workDate: {

@@ -321,8 +321,4 @@ export class EmployeesService {
       throw error;
     }
   }
-
-  remove(id: number) {
-    return `This action removes a #${id} employee`;
-  }
 }

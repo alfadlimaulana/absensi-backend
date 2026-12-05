@@ -3,7 +3,7 @@ import {
   IsDateString,
   IsInt,
   IsOptional,
-  IsUUID,
+  IsString,
   Matches,
   Max,
   Min,
@@ -24,8 +24,8 @@ export class QueryAttendancesDto {
   page_size: number = 20;
 
   @IsOptional()
-  @IsUUID()
-  employee_id?: string;
+  @IsString()
+  search?: string;
 
   @IsOptional()
   @Type(() => Number)
