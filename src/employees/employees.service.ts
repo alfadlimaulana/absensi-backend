@@ -202,8 +202,53 @@ export class EmployeesService {
     };
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} employee`;
+  async findOne(id: string) {
+    const employee = await this.prisma.employee.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        employeeNumber: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        hireDate: true,
+        employmentStatus: true,
+        isActive: true,
+        createdAt: true,
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+        department: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+
+    if (!employee) {
+      throw new NotFoundException('Employee does not exist.');
+    }
+
+    return {
+      data: {
+        id: employee.id,
+        employee_number: employee.employeeNumber,
+        full_name: employee.fullName,
+        email: employee.email,
+        phone: employee.phone,
+        hire_date: employee.hireDate.toISOString().slice(0, 10),
+        employment_status: employee.employmentStatus,
+        is_active: employee.isActive,
+        role: employee.role,
+        department: employee.department,
+        created_at: employee.createdAt.toISOString(),
+      },
+    };
   }
 
   async update(id: string, updateEmployeeDto: UpdateEmployeeDto) {
