@@ -1,132 +1,239 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Absensi WFH Backend
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+NestJS API for a work-from-home attendance system. Employees submit a daily attendance with a photo; HRD administrators manage employees, departments, and monitor attendance records.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Tech Stack
 
-## Description
+- **Framework:** NestJS 12
+- **Database:** PostgreSQL 16 with Prisma 7 (`@prisma/adapter-pg`)
+- **Object storage:** S3-compatible storage (SeaweedFS in local Docker)
+- **Auth:** JWT (`@nestjs/jwt`, Passport) with role-based access (`EMPLOYEE`, `HRD_ADMIN`)
+- **Validation:** `class-validator` / `class-transformer`
+- **Passwords:** bcrypt
+- **Lint / tests:** oxlint, Jest + Supertest
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Features
 
-## Project setup
+- Login, current-user lookup, and password change.
+- Employee management: create with login credentials, list/search/filter, detail, update, and soft deactivation via `is_active`.
+- Department management: paginated table, dropdown lookup, create, update, and delete.
+- Role lookup (roles are seeded and read-only).
+- Attendance: submit today's WFH attendance with a photo, view personal history, and HRD monitoring with search, department, and date filters.
+- Attendance photos are stored in S3-compatible storage and returned as presigned URLs.
+- Global JWT guard, role guard, request validation, and CORS for the frontend at `http://localhost:5173`.
 
-```bash
-$ npm install
+## Project Structure
+
+```text
+src/
+  app.module.ts          Root module and global guards
+  main.ts                Bootstrap, /api prefix, CORS, validation pipe
+  auth/                  Login, JWT strategy, guards, decorators
+  employees/             Employee management
+  departments/           Department management
+  roles/                 Role lookup
+  attendances/           Attendance submission, history, monitoring
+  prisma/                PrismaService with PostgreSQL adapter
+prisma/
+  schema.prisma          Database schema
+  migrations/            SQL migrations
+  seed.ts                Seeds roles and departments
 ```
 
-## Compile and run the project
+## Prerequisites
+
+- Node.js 20.19+ or 22.12+ (NestJS packages are ESM-only)
+- npm
+- Docker Desktop (for local PostgreSQL and SeaweedFS)
+
+## Getting Started
+
+### 1. Install dependencies
 
 ```bash
-# development
-$ npm run start
+npm install
+```
 
+### 2. Create the environment file
+
+Copy the variables below into `.env` in `absensi-backend/` and adjust values for your machine. Never commit `.env`.
+
+```dotenv
+DATABASE_URL=postgresql://postgres:postgrespassword@localhost:59000/absensi_db?schema=public
+
+S3_ENDPOINT=http://localhost:8333
+S3_REGION=us-east-1
+S3_ACCESS_KEY=your-access-key
+S3_SECRET_KEY=your-secret-key
+S3_BUCKET_NAME=attendance-photos
+S3_SIGNED_URL_EXPIRES_IN=3600
+
+APP_TIMEZONE=Asia/Jakarta
+JWT_SECRET=replace-with-a-long-random-secret
+JWT_EXPIRES_IN=3600
+```
+
+| Variable | Description |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string. The Docker setup exposes port `59000`. |
+| `S3_ENDPOINT` | S3 API endpoint. SeaweedFS uses `http://localhost:8333`. |
+| `S3_REGION` | S3 region; `us-east-1` is fine for local SeaweedFS. |
+| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | S3 credentials. |
+| `S3_BUCKET_NAME` | Bucket for attendance photos. It is created on startup if missing. |
+| `S3_SIGNED_URL_EXPIRES_IN` | Presigned photo URL lifetime in seconds. Default `3600`. |
+| `APP_TIMEZONE` | Timezone used to determine the attendance work date. Default `Asia/Jakarta`. |
+| `JWT_SECRET` | Secret used to sign access tokens. Use a strong random value. |
+| `JWT_EXPIRES_IN` | Access-token lifetime in seconds. Default `3600`. |
+
+### 3. Start local services
+
+```bash
+docker compose up -d
+```
+
+This starts:
+
+- PostgreSQL on `localhost:59000` (database `absensi_db`)
+- SeaweedFS S3 API on `localhost:8333`
+- SeaweedFS Filer UI on `localhost:8888`
+- SeaweedFS Master UI on `localhost:9333`
+
+### 4. Run migrations and seed
+
+```bash
+npx prisma migrate deploy
+npx prisma db seed
+```
+
+For local schema changes during development, use `npx prisma migrate dev` instead. The Prisma config is loaded from `prisma7.config.ts`.
+
+The seed creates:
+
+- Roles: `EMPLOYEE`, `HRD_ADMIN`
+- Departments: Human Resources, Information Technology, Finance, Operations
+
+### 5. Start the API
+
+```bash
 # watch mode
-$ npm run start:dev
+npm run start:dev
 
-# production mode
-$ npm run start:prod
+# or without watch
+npm run start
 ```
 
-## Run tests
+The API is served at `http://localhost:3000/api`.
+
+## Scripts
+
+| Command | Description |
+|---|---|
+| `npm run start` | Start the application. |
+| `npm run start:dev` | Start in watch mode. |
+| `npm run start:debug` | Start in watch/debug mode. |
+| `npm run build` | Compile to `dist/`. |
+| `npm run start:prod` | Run the compiled build (`node dist/main`). |
+| `npm run lint` | Run oxlint with type-aware checks. |
+| `npm run format` | Format source and test files with Prettier. |
+| `npm run test` | Run unit tests. |
+| `npm run test:e2e` | Run end-to-end tests. |
+| `npm run test:cov` | Run tests with coverage. |
+
+## First Admin Account
+
+The seed does **not** create an employee account. To use employee-management endpoints, create the first `HRD_ADMIN` manually, for example through Prisma Studio:
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npx prisma studio
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Create a row in `employees` with a valid `department_id`, the `HRD_ADMIN` `role_id`, and a bcrypt password hash. Generate a hash with:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+node -e "require('bcrypt').hash('ChangeMe123!', 10).then(console.log)"
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Then log in through `POST /api/auth/login`.
 
-## Observability
+## API Overview
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+Base URL: `http://localhost:3000/api`
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+Authenticated routes require:
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
+```http
+Authorization: Bearer <access_token>
 ```
 
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| `POST` | `/auth/login` | Public | Log in and obtain an access token |
+| `GET` | `/auth/me` | Authenticated | Get the current account |
+| `POST` | `/auth/change-password` | Authenticated | Change the current password |
+| `GET` | `/departments` | Authenticated | List/search departments for the admin table |
+| `GET` | `/departments/dropdown` | Authenticated | List departments for dropdowns |
+| `POST` | `/departments` | HRD admin | Create a department |
+| `PATCH` | `/departments/{id}` | HRD admin | Update a department |
+| `DELETE` | `/departments/{id}` | HRD admin | Delete a department |
+| `GET` | `/roles` | HRD admin | List roles |
+| `GET` | `/employees` | HRD admin | List/search/filter employees |
+| `POST` | `/employees` | HRD admin | Create an employee and login account |
+| `GET` | `/employees/{id}` | HRD admin | Get employee details |
+| `PATCH` | `/employees/{id}` | HRD admin | Update employee fields, including `is_active` |
+| `POST` | `/attendances` | Employee | Submit today's attendance (`multipart/form-data`) |
+| `GET` | `/attendances/me` | Employee | Get the current employee's 7-day history |
+| `GET` | `/attendances` | HRD admin | List/filter attendance records |
 
-Or do it by hand:
+### Attendance filters
 
-```bash
-$ npm install @nestjs/observe
-```
+`GET /api/attendances` accepts:
 
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
+| Parameter | Description |
+|---|---|
+| `page` | Page number, default `1` |
+| `page_size` | Items per page, default `20`, maximum `100` |
+| `search` | Match employee number, full name, or email |
+| `department_id` | Filter by employee department |
+| `from_date` | Inclusive work date, `YYYY-MM-DD` |
+| `to_date` | Inclusive work date, `YYYY-MM-DD` |
 
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
+### Attendance upload
 
-## Resources
+`POST /api/attendances` uses `multipart/form-data`:
 
-Check out a few resources that may come in handy when working with NestJS:
+| Field | Required | Description |
+|---|---|---|
+| `photo` | Yes | JPEG, PNG, or WebP; maximum 10 MB |
+| `notes` | No | Optional note |
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Only one attendance per employee per work date is allowed.
 
-## Support
+## Database Notes
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- Employee IDs are UUIDs.
+- `employees` and `departments` use `created_at` / `updated_at` timestamps.
+- `attendances` has a unique constraint on `(employee_id, work_date)`.
+- Employees are not physically deleted. Set `is_active` to `false` through `PATCH /api/employees/{id}` to block login while keeping history.
+- Departments referenced by employees cannot be deleted.
 
-## Stay in touch
+## Troubleshooting
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+**`Cannot find module .../dist/main`**
+
+Run `npm run build` before `npm run start:prod`. If the dev watcher is running, avoid building at the same time: `nest-cli.json` uses `deleteOutDir`, so a concurrent build can briefly remove `dist` while the watcher restarts.
+
+**Database connection errors**
+
+Make sure `docker compose up -d` is running and that `DATABASE_URL` uses port `59000` locally.
+
+**Photo upload or presigned URL errors**
+
+Check that SeaweedFS is running on `localhost:8333`, and that `S3_ENDPOINT`, credentials, and `S3_BUCKET_NAME` are set.
+
+**CORS errors from the frontend**
+
+The allowed origin is `http://localhost:5173`. Update the CORS origin in `src/main.ts` if your frontend runs elsewhere.
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Private and unlicensed.
