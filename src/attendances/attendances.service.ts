@@ -3,14 +3,18 @@ import {
   ConflictException,
   Injectable,
   InternalServerErrorException,
+  Logger,
+  OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  CreateBucketCommand,
   DeleteObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { Prisma } from '@prisma/client';
+import { Attendance, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { UpdateAttendanceDto } from './dto/update-attendance.dto';
@@ -22,7 +26,8 @@ const MIME_TO_EXT: Record<string, string> = {
 };
 
 @Injectable()
-export class AttendancesService {
+export class AttendancesService implements OnModuleInit {
+  private readonly logger = new Logger(AttendancesService.name);
   private readonly s3Client: S3Client;
   private readonly bucketName: string;
 
@@ -40,6 +45,33 @@ export class AttendancesService {
       },
       forcePathStyle: true,
     });
+  }
+
+  private formatAttendance(attendance: Attendance) {
+    return {
+      ...attendance,
+      photoUrl: `/storage/${this.bucketName}/${attendance.photoKey}`,
+    };
+  }
+
+  async onModuleInit() {
+    try {
+      await this.s3Client.send(
+        new HeadBucketCommand({ Bucket: this.bucketName }),
+      );
+    } catch {
+      this.logger.warn(`Bucket "${this.bucketName}" not found, creating it.`);
+      try {
+        await this.s3Client.send(
+          new CreateBucketCommand({ Bucket: this.bucketName }),
+        );
+      } catch (createError) {
+        this.logger.error(
+          `Failed to create bucket "${this.bucketName}".`,
+          createError instanceof Error ? createError.stack : undefined,
+        );
+      }
+    }
   }
 
   async create(
@@ -86,8 +118,14 @@ export class AttendancesService {
           ContentType: photo.mimetype,
         }),
       );
-    } catch {
-      throw new InternalServerErrorException('Failed to upload attendance photo.');
+    } catch (error) {
+      this.logger.error(
+        'Failed to upload attendance photo.',
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw new InternalServerErrorException(
+        'Failed to upload attendance photo.',
+      );
     }
 
     try {
