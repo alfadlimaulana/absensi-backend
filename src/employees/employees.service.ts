@@ -7,6 +7,7 @@ import * as bcrypt from 'bcrypt';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
+import { QueryEmployeesDto } from './dto/query-employees.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 
 @Injectable()
@@ -120,8 +121,84 @@ export class EmployeesService {
     }
   }
 
-  findAll() {
-    return `This action returns all employees`;
+  async findAll(query: QueryEmployeesDto) {
+    const page = query.page ?? 1;
+    const pageSize = query.page_size ?? 20;
+    const search = query.search?.trim();
+
+    const where: Prisma.EmployeeWhereInput = {
+      ...(query.department_id !== undefined && {
+        departmentId: query.department_id,
+      }),
+      ...(query.employment_status !== undefined && {
+        employmentStatus: query.employment_status,
+      }),
+      ...(query.is_active !== undefined && {
+        isActive: query.is_active,
+      }),
+      ...(search
+        ? {
+            OR: [
+              { employeeNumber: { contains: search, mode: 'insensitive' } },
+              { fullName: { contains: search, mode: 'insensitive' } },
+              { email: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const [total, employees] = await Promise.all([
+      this.prisma.employee.count({ where }),
+      this.prisma.employee.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: {
+          id: true,
+          employeeNumber: true,
+          fullName: true,
+          email: true,
+          phone: true,
+          hireDate: true,
+          employmentStatus: true,
+          isActive: true,
+          role: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+          department: {
+            select: {
+              id: true,
+              name: true,
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      data: employees.map((employee) => ({
+        id: employee.id,
+        employee_number: employee.employeeNumber,
+        full_name: employee.fullName,
+        email: employee.email,
+        phone: employee.phone,
+        hire_date: employee.hireDate.toISOString().slice(0, 10),
+        employment_status: employee.employmentStatus,
+        is_active: employee.isActive,
+        role: employee.role,
+        department: employee.department,
+      })),
+      meta: {
+        page,
+        page_size: pageSize,
+        total,
+        total_pages: Math.ceil(total / pageSize),
+      },
+    };
   }
 
   findOne(id: number) {
