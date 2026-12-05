@@ -19,6 +19,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
+import { QueryAttendancesDto } from './dto/query-attendances.dto';
 import { UpdateAttendanceDto } from './dto/update-attendance.dto';
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -219,8 +220,85 @@ export class AttendancesService implements OnModuleInit {
     };
   }
 
-  findAll() {
-    return `This action returns all attendances`;
+  async findAll(query: QueryAttendancesDto) {
+    const page = query.page ?? 1;
+    const pageSize = query.page_size ?? 20;
+
+    const where: Prisma.AttendanceWhereInput = {
+      ...(query.employee_id !== undefined && {
+        employeeId: query.employee_id,
+      }),
+      ...(query.department_id !== undefined && {
+        employee: { departmentId: query.department_id },
+      }),
+      ...((query.from_date !== undefined || query.to_date !== undefined) && {
+        workDate: {
+          ...(query.from_date !== undefined && {
+            gte: new Date(`${query.from_date}T00:00:00.000Z`),
+          }),
+          ...(query.to_date !== undefined && {
+            lte: new Date(`${query.to_date}T00:00:00.000Z`),
+          }),
+        },
+      }),
+    };
+
+    const [total, attendances] = await Promise.all([
+      this.prisma.attendance.count({ where }),
+      this.prisma.attendance.findMany({
+        where,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        orderBy: [{ workDate: 'desc' }, { attendanceAt: 'desc' }],
+        select: {
+          id: true,
+          workDate: true,
+          attendanceAt: true,
+          notes: true,
+          photoKey: true,
+          employee: {
+            select: {
+              id: true,
+              employeeNumber: true,
+              fullName: true,
+              department: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+
+    return {
+      data: await Promise.all(
+        attendances.map(async (attendance) => ({
+          id: attendance.id,
+          employee: {
+            id: attendance.employee.id,
+            employee_number: attendance.employee.employeeNumber,
+            full_name: attendance.employee.fullName,
+            department: {
+              id: attendance.employee.department.id,
+              name: attendance.employee.department.name,
+            },
+          },
+          work_date: attendance.workDate.toISOString().slice(0, 10),
+          attendance_at: attendance.attendanceAt.toISOString(),
+          notes: attendance.notes,
+          photo_url: await this.signPhotoUrl(attendance.photoKey),
+        })),
+      ),
+      meta: {
+        page,
+        page_size: pageSize,
+        total,
+        total_pages: Math.ceil(total / pageSize),
+      },
+    };
   }
 
   findOne(id: number) {

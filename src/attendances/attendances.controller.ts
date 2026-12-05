@@ -12,11 +12,14 @@ import {
   MaxFileSizeValidator,
   FileTypeValidator,
   Req,
+  Query,
   UnauthorizedException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { AttendancesService } from './attendances.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
+import { QueryAttendancesDto } from './dto/query-attendances.dto';
 import { UpdateAttendanceDto } from './dto/update-attendance.dto';
 
 @Controller('attendances')
@@ -60,9 +63,10 @@ export class AttendancesController {
     return this.attendancesService.findMine(employeeId);
   }
 
+  @Roles('HRD_ADMIN')
   @Get()
-  findAll() {
-    return this.attendancesService.findAll();
+  findAll(@Query() query: QueryAttendancesDto) {
+    return this.attendancesService.findAll(query);
   }
 
   @Get(':id')
