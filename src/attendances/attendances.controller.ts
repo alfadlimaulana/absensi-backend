@@ -50,6 +50,16 @@ export class AttendancesController {
     );
   }
 
+  @Get('me')
+  findMine(@Req() req: { user?: { id?: string } }) {
+    const employeeId = req.user?.id;
+    if (!employeeId) {
+      throw new UnauthorizedException('Authenticated employee is required.');
+    }
+
+    return this.attendancesService.findMine(employeeId);
+  }
+
   @Get()
   findAll() {
     return this.attendancesService.findAll();

@@ -10,11 +10,13 @@ import { ConfigService } from '@nestjs/config';
 import {
   CreateBucketCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
   HeadBucketCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { Attendance, Prisma } from '@prisma/client';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAttendanceDto } from './dto/create-attendance.dto';
 import { UpdateAttendanceDto } from './dto/update-attendance.dto';
@@ -47,11 +49,16 @@ export class AttendancesService implements OnModuleInit {
     });
   }
 
-  private formatAttendance(attendance: Attendance) {
-    return {
-      ...attendance,
-      photoUrl: `/storage/${this.bucketName}/${attendance.photoKey}`,
-    };
+  private signPhotoUrl(photoKey: string) {
+    return getSignedUrl(
+      this.s3Client,
+      new GetObjectCommand({ Bucket: this.bucketName, Key: photoKey }),
+      {
+        expiresIn: Number(
+          this.configService.get<string>('S3_SIGNED_URL_EXPIRES_IN', '3600'),
+        ),
+      },
+    );
   }
 
   async onModuleInit() {
@@ -145,7 +152,7 @@ export class AttendancesService implements OnModuleInit {
           work_date: dateStr,
           attendance_at: attendance.attendanceAt.toISOString(),
           notes: attendance.notes,
-          photo_url: `/api/attendances/${attendance.id}/photo`,
+          photo_url: await this.signPhotoUrl(attendance.photoKey),
         },
       };
     } catch (error) {
@@ -168,6 +175,48 @@ export class AttendancesService implements OnModuleInit {
       }
       throw error;
     }
+  }
+
+  async findMine(employeeId: string) {
+    const timeZone = this.configService.get<string>(
+      'APP_TIMEZONE',
+      'Asia/Jakarta',
+    );
+    const todayStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const fromDate = new Date(`${todayStr}T00:00:00.000Z`);
+    fromDate.setUTCDate(fromDate.getUTCDate() - 6);
+
+    const attendances = await this.prisma.attendance.findMany({
+      where: {
+        employeeId,
+        workDate: { gte: fromDate },
+      },
+      orderBy: [{ workDate: 'desc' }, { attendanceAt: 'desc' }],
+      select: {
+        id: true,
+        workDate: true,
+        attendanceAt: true,
+        photoKey: true,
+        notes: true,
+      },
+    });
+
+    return {
+      data: await Promise.all(
+        attendances.map(async (attendance) => ({
+          id: attendance.id,
+          work_date: attendance.workDate.toISOString().slice(0, 10),
+          attendance_at: attendance.attendanceAt.toISOString(),
+          notes: attendance.notes,
+          photo_url: await this.signPhotoUrl(attendance.photoKey),
+        })),
+      ),
+    };
   }
 
   findAll() {
