@@ -2,6 +2,10 @@
 
 NestJS API for a work-from-home attendance system. Employees submit a daily attendance with a photo; HRD administrators manage employees, departments, and monitor attendance records.
 
+## Live Demo
+
+The frontend is deployed at [absensi-frontend-liard.vercel.app](https://absensi-frontend-liard.vercel.app). This API runs on Render, so the **first request may take a long time** (cold start) while the server wakes up. Subsequent requests are fast.
+
 ## Tech Stack
 
 - **Framework:** NestJS 12
