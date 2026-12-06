@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import * as bcrypt from 'bcrypt';
 import { Pool } from 'pg';
 
 const pool = new Pool({
@@ -42,10 +43,6 @@ async function main() {
       name: 'Finance',
       description: 'Finance, accounting, and payroll',
     },
-    {
-      name: 'Operations',
-      description: 'Business operations and administration',
-    },
   ];
 
   for (const department of departments) {
@@ -55,6 +52,38 @@ async function main() {
       create: department,
     });
   }
+
+  const [adminRole, adminDepartment] = await Promise.all([
+    prisma.role.findUniqueOrThrow({ where: { name: 'HRD_ADMIN' } }),
+    prisma.department.findUniqueOrThrow({ where: { name: 'Human Resources' } }),
+  ]);
+
+  const adminEmail = process.env.SEED_ADMIN_EMAIL ?? 'admin@mail.com';
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'adminpassword';
+  const passwordHash = await bcrypt.hash(adminPassword, 10);
+
+  await prisma.employee.upsert({
+    where: { email: adminEmail },
+    update: {
+      roleId: adminRole.id,
+      departmentId: adminDepartment.id,
+      passwordHash,
+      isActive: true,
+    },
+    create: {
+      employeeNumber: process.env.SEED_ADMIN_EMPLOYEE_NUMBER ?? 'ADM-001',
+      fullName: 'HRD Administrator',
+      email: adminEmail,
+      passwordHash,
+      roleId: adminRole.id,
+      departmentId: adminDepartment.id,
+      hireDate: new Date('2024-01-01T00:00:00.000Z'),
+      employmentStatus: 'PERMANENT',
+      isActive: true,
+    },
+  });
+
+  console.log(`Seeded HRD admin account: ${adminEmail}`);
 }
 
 main()

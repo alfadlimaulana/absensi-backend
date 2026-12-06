@@ -111,6 +111,7 @@ The seed creates:
 
 - Roles: `EMPLOYEE`, `HRD_ADMIN`
 - Departments: Human Resources, Information Technology, Finance, Operations
+- One `HRD_ADMIN` account: `admin@mail.com` / `adminpassword`
 
 ### 5. Start the API
 
@@ -139,21 +140,19 @@ The API is served at `http://localhost:3000/api`.
 | `npm run test:e2e` | Run end-to-end tests. |
 | `npm run test:cov` | Run tests with coverage. |
 
-## First Admin Account
+## Admin Account
 
-The seed does **not** create an employee account. To use employee-management endpoints, create the first `HRD_ADMIN` manually, for example through Prisma Studio:
+The seed creates a default `HRD_ADMIN` account:
 
-```bash
-npx prisma studio
-```
+| Field | Default value |
+|---|---|
+| Email | `admin@mail.com` |
+| Password | `adminpassword` |
+| Employee number | `ADM-001` |
 
-Create a row in `employees` with a valid `department_id`, the `HRD_ADMIN` `role_id`, and a bcrypt password hash. Generate a hash with:
+Override these with `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, and `SEED_ADMIN_EMPLOYEE_NUMBER` before running `npx prisma db seed`. The seed is idempotent and re-hashes the password on each run, so the values above are restored.
 
-```bash
-node -e "require('bcrypt').hash('ChangeMe123!', 10).then(console.log)"
-```
-
-Then log in through `POST /api/auth/login`.
+Log in through `POST /api/auth/login`, then change the password via `POST /api/auth/change-password`.
 
 ## API Overview
 
